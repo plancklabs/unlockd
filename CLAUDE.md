@@ -6,14 +6,14 @@ Unlockd is a Polkadot vesting dashboard that shows users their vesting schedules
 
 ## Tech Stack
 
-- **Framework**: Next.js 15.3.2 (App Router, Turbopack dev)
+- **Framework**: Next.js 15.3.2 (App Router, webpack — NOT Turbopack due to Dedot ESM bug)
 - **Language**: TypeScript (strict mode)
 - **Styling**: Tailwind CSS 4 + shadcn/ui (new-york style)
 - **Polkadot Client**: [Dedot](https://github.com/dedotdev/dedot) v1.0.2 (NOT @polkadot/api)
 - **Wallet**: LunoKit 0.0.12-beta.3 (`@luno-kit/react` for hooks, `@luno-kit/ui` for modals)
 - **State Management**: React Context API + hooks + TanStack Query v5
 - **Fonts**: Inter (body) + Manrope (headings)
-- **Package Manager**: Yarn 1.x
+- **Package Manager**: npm
 
 ## Directory Structure
 
@@ -63,10 +63,10 @@ ThemeProvider → WalletProvider → ClientProvider → {children} + <Toaster />
 ## Commands
 
 ```bash
-yarn dev          # Start dev server (Turbopack, default port 3000)
-yarn build        # Production build
-yarn start        # Start production server
-yarn lint         # Run ESLint
+npm run dev       # Start dev server (webpack, default port 3000)
+npm run build     # Production build
+npm start         # Start production server
+npm run lint      # Run ESLint
 ```
 
 ## Important Gotchas
@@ -75,7 +75,7 @@ yarn lint         # Run ESLint
 2. **LunoKit imports** — Hooks (`useAccount`, `useChain`, `useSwitchChain`, `useSendTransaction`) from `@luno-kit/react`. Modal hooks (`useConnectModal`, `useAccountModal`) from `@luno-kit/ui`. The `open` function (not `openConnectModal`).
 3. **LunoKit CSS required** — `@import "@luno-kit/ui/styles.css"` MUST be in globals.css or LunoKit modals will be invisible (uses `luno:` prefixed Tailwind classes).
 4. **useSendTransaction API** — Takes `{ extrinsic }` object, not raw extrinsic. Use `sendTransactionAsync({ extrinsic })` for promise-based flow.
-5. **Subscan API v2** — Use `/api/v2/` endpoints. v1 returns 404.
+5. **Subscan API** — List endpoints use v2 (`/api/v2/scan/extrinsics`), detail endpoint uses v1 (`/api/scan/extrinsic`). The proxy at `/api/subscan/{network}/{path}` forwards to `https://{network}.api.subscan.io/api/{path}` — client includes version in path.
 6. **Tailwind 4** — Uses `@tailwindcss/postcss` v4. No `tailwind.config.ts` file.
 7. **shadcn/ui** — Components in `components/ui/`. Add new ones via `npx shadcn@latest add <component>`.
 8. **Vesting query** — `client.query.vesting.vesting(address)` returns `Option<Vec<VestingInfo>>`. Returns `undefined` when no active vesting exists (already claimed schedules are removed from on-chain storage).
