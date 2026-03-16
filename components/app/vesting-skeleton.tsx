@@ -71,3 +71,57 @@ export function VestingPageSkeleton() {
     </div>
   );
 }
+
+export function ScheduleDetailSkeleton() {
+  return (
+    <div className="space-y-6">
+      <SkeletonBar className="h-5 w-32" />
+      <Card className="shadow-card dark:shadow-card-dark">
+        <CardContent className="p-6">
+          <div className="flex flex-col items-center mb-6">
+            <div className="animate-pulse rounded-full bg-muted/60 w-[200px] h-[200px]" />
+            <SkeletonBar className="h-6 w-40 mt-4" />
+          </div>
+          <div className="grid grid-cols-3 gap-4 mb-6">
+            <SkeletonBar className="h-16 w-full rounded-lg" />
+            <SkeletonBar className="h-16 w-full rounded-lg" />
+            <SkeletonBar className="h-16 w-full rounded-lg" />
+          </div>
+          <div className="grid grid-cols-2 gap-4 mb-6">
+            <SkeletonBar className="h-16 w-full rounded-lg" />
+            <SkeletonBar className="h-16 w-full rounded-lg" />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <SkeletonBar className="h-16 w-full rounded-lg" />
+            <SkeletonBar className="h-16 w-full rounded-lg" />
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+export function FormPageSkeleton() {
+  return (
+    <div className="space-y-6">
+      <SkeletonBar className="h-5 w-32" />
+      <Card className="shadow-card dark:shadow-card-dark">
+        <CardContent className="p-6 space-y-6">
+          <div>
+            <SkeletonBar className="h-4 w-24 mb-2" />
+            <SkeletonBar className="h-10 w-full rounded-md" />
+          </div>
+          <div>
+            <SkeletonBar className="h-4 w-28 mb-2" />
+            <SkeletonBar className="h-10 w-full rounded-md" />
+          </div>
+          <div>
+            <SkeletonBar className="h-4 w-32 mb-2" />
+            <SkeletonBar className="h-10 w-full rounded-md" />
+          </div>
+          <SkeletonBar className="h-12 w-full rounded-md" />
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

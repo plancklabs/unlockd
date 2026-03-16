@@ -5,20 +5,19 @@ import Link from "next/link";
 import {
   Info,
   ChevronRight,
-  Clock,
   TrendingUp,
   AlertCircle,
-  Pencil,
-  Check,
   CheckCircle2,
+  Zap,
+  Layers,
+  Plus,
+  Merge,
 } from "lucide-react";
 import { useAccount, useChain } from "@luno-kit/react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Progress } from "@/components/ui/progress";
-import { Input } from "@/components/ui/input";
 import { VestingHistorySheet } from "@/components/app/history-sheet";
 import {
   Tooltip,
@@ -39,10 +38,13 @@ import { useTokenPrice } from "@/hooks/use-token-price";
 import { useVestingHistory } from "@/hooks/use-vesting-history";
 import { fromPlanck } from "@/lib/denominations";
 import { getChainInfo, getHistoryNetworks } from "@/lib/chain-utils";
+import { getScheduleLabel } from "@/lib/schedule-labels";
 import {
-  getScheduleLabel,
-  setScheduleLabel,
-} from "@/lib/schedule-labels";
+  perBlockToPerDay,
+  blocksToTimeRemaining,
+  getScheduleColor,
+  BLOCK_TIME_MS,
+} from "@/lib/vesting-rates";
 
 function formatDate(date: Date): string {
   return date.toLocaleDateString("en-US", {
@@ -54,8 +56,6 @@ function formatDate(date: Date): string {
 
 export default function AppPage() {
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [editingLabel, setEditingLabel] = useState<number | null>(null);
-  const [editValue, setEditValue] = useState("");
 
   const { account } = useAccount();
   const { chain } = useChain();
@@ -73,7 +73,6 @@ export default function AppPage() {
     historyNetworks
   );
 
-  // If not connected, show connect prompt
   if (!account) {
     return (
       <div className="container py-8 md:py-12 mx-auto">
@@ -82,7 +81,6 @@ export default function AppPage() {
     );
   }
 
-  // Loading state
   if (clientLoading || vestingData.loading) {
     return (
       <div className="container py-8 md:py-12 mx-auto">
@@ -94,7 +92,6 @@ export default function AppPage() {
     );
   }
 
-  // Error state
   if (vestingData.error) {
     return (
       <div className="container py-8 md:py-12 mx-auto">
@@ -114,9 +111,7 @@ export default function AppPage() {
     );
   }
 
-  // No active vesting schedules — show completed state or empty
   if (vestingData.schedules.length === 0) {
-    // Still loading history
     if (historyLoading) {
       return (
         <div className="container py-8 md:py-12 mx-auto">
@@ -128,7 +123,6 @@ export default function AppPage() {
       );
     }
 
-    // Has claim history — vesting was completed
     if (history.length > 0) {
       return (
         <div className="container py-8 md:py-12 mx-auto">
@@ -137,7 +131,6 @@ export default function AppPage() {
           </h1>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-            {/* Vesting Complete Card */}
             <Card className="shadow-card dark:shadow-card-dark">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <div className="flex items-center gap-2">
@@ -170,7 +163,6 @@ export default function AppPage() {
               </CardContent>
             </Card>
 
-            {/* Claim History Card */}
             <Card className="shadow-card dark:shadow-card-dark">
               <CardHeader>
                 <CardTitle className="text-lg font-medium">
@@ -234,7 +226,6 @@ export default function AppPage() {
       );
     }
 
-    // No active vesting and no history at all
     return (
       <div className="container py-8 md:py-12 mx-auto">
         <h1 className="text-3xl md:text-4xl font-bold mb-8">
@@ -251,28 +242,25 @@ export default function AppPage() {
     );
   }
 
-  const denom = denominations[0]; // Primary denomination (DOT/KSM)
+  // --- Active vesting state ---
+  const denom = denominations[0];
   const vestedHuman = fromPlanck(vestingData.totalUnlocked.toString(), denom);
-  const unvestedHuman = fromPlanck(vestingData.totalRemaining.toString(), denom);
   const totalHuman = fromPlanck(vestingData.totalLocked.toString(), denom);
   const claimableHuman = fromPlanck(vestingData.claimable.toString(), denom);
   const progress = Math.round(vestingData.overallProgress);
+  const scheduleCount = vestingData.schedules.length;
 
-  // Per-block vesting rate (sum of all schedules)
   const totalPerBlock = vestingData.schedules.reduce(
     (sum, s) => sum + s.perBlock,
     BigInt(0)
   );
   const perBlockHuman = fromPlanck(totalPerBlock.toString(), denom);
+  const perDayHuman = fromPlanck(perBlockToPerDay(totalPerBlock).toString(), denom);
 
   const claimableUSD = price
     ? (parseFloat(claimableHuman) * price).toFixed(2)
     : null;
-  const unvestedUSD = price
-    ? (parseFloat(unvestedHuman) * price).toFixed(2)
-    : null;
 
-  // Find earliest start and latest end for progress card
   const earliestStart = vestingData.schedules.reduce(
     (min, s) => (s.startingBlock < min ? s.startingBlock : min),
     vestingData.schedules[0].startingBlock
@@ -281,7 +269,6 @@ export default function AppPage() {
     (max, s) => (s.endBlock > max ? s.endBlock : max),
     vestingData.schedules[0].endBlock
   );
-  const BLOCK_TIME_MS = 6000;
   const startDate = new Date(
     Date.now() - (vestingData.currentBlock - earliestStart) * BLOCK_TIME_MS
   );
@@ -289,28 +276,17 @@ export default function AppPage() {
     Date.now() + (latestEnd - vestingData.currentBlock) * BLOCK_TIME_MS
   );
 
-  // Next vesting event: schedule with smallest future endBlock
-  const nextEvent = vestingData.schedules
+  // Earliest completing schedule (still active)
+  const earliestCompleting = vestingData.schedules
     .filter((s) => s.endBlock > vestingData.currentBlock)
     .sort((a, b) => a.endBlock - b.endBlock)[0];
+  const blocksUntilEarliest = earliestCompleting
+    ? Math.max(0, earliestCompleting.endBlock - vestingData.currentBlock)
+    : 0;
 
   const handleClaim = async () => {
     await claim();
     vestingData.refetch();
-  };
-
-  const startEditing = (index: number) => {
-    setEditValue(
-      getScheduleLabel(chainId, account.address, index)
-    );
-    setEditingLabel(index);
-  };
-
-  const saveLabel = (index: number) => {
-    if (editValue.trim()) {
-      setScheduleLabel(chainId, account.address, index, editValue.trim());
-    }
-    setEditingLabel(null);
   };
 
   return (
@@ -319,8 +295,9 @@ export default function AppPage() {
         My Vesting Dashboard
       </h1>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-        {/* Total Vested Card */}
+      {/* Row 1: Claimable Now + Vesting Progress */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+        {/* Claimable Now Card */}
         <Card className="shadow-card dark:shadow-card-dark">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <div className="flex items-center gap-2">
@@ -381,32 +358,10 @@ export default function AppPage() {
             </div>
 
             <p className="text-xs text-muted-foreground mb-6">
-              Vesting {perBlockHuman} {symbol}/block &bull; Total vested: {vestedHuman} {symbol}
+              Vesting {perBlockHuman} {symbol}/block
+              {scheduleCount > 1 && ` · ${scheduleCount} schedules`}
+              {" "}· Total vested: {vestedHuman} {symbol}
             </p>
-
-            <div className="bg-muted/50 rounded-lg p-4 mb-4">
-              <div className="flex items-center gap-2 mb-2">
-                <div className="w-5 h-5 rounded-full bg-muted flex items-center justify-center">
-                  <div className="w-2 h-2 rounded-full bg-muted-foreground"></div>
-                </div>
-                <span className="text-sm font-medium">
-                  Total Unvested &bull; {unvestedHuman} {symbol}
-                </span>
-              </div>
-              <h3 className="text-2xl font-bold mb-4">
-                {unvestedUSD ? `$${unvestedUSD}` : `${unvestedHuman} ${symbol}`}
-              </h3>
-              <Button
-                variant="outline"
-                className="w-full justify-between text-primary"
-                asChild
-              >
-                <Link href="/app/vesting">
-                  Vesting Schedule
-                  <ChevronRight className="h-4 w-4" />
-                </Link>
-              </Button>
-            </div>
 
             <Alert className="mb-4 bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800">
               <AlertCircle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
@@ -475,231 +430,137 @@ export default function AppPage() {
         </Card>
       </div>
 
-      <div className="mb-8">
-        <Tabs defaultValue="overview">
-          <TabsList className="mb-6">
-            <TabsTrigger value="overview">Overview</TabsTrigger>
-            <TabsTrigger value="vesting">Vesting</TabsTrigger>
-          </TabsList>
-          <TabsContent value="overview">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {vestingData.schedules.map((schedule) => {
-                const label = getScheduleLabel(
-                  chainId,
-                  account.address,
-                  schedule.index
-                );
-                const unlockedStr = fromPlanck(
-                  schedule.unlocked.toString(),
-                  denom
-                );
-                const lockedStr = fromPlanck(
-                  schedule.locked.toString(),
-                  denom
-                );
-                const remainingStr = fromPlanck(
-                  schedule.remaining.toString(),
-                  denom
-                );
-
-                return (
-                  <Card
-                    key={schedule.index}
-                    className="shadow-card dark:shadow-card-dark"
-                  >
-                    <CardHeader>
-                      <CardTitle className="flex items-center gap-2">
-                        {editingLabel === schedule.index ? (
-                          <div className="flex items-center gap-2 flex-1">
-                            <Input
-                              value={editValue}
-                              onChange={(e) => setEditValue(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") saveLabel(schedule.index);
-                                if (e.key === "Escape") setEditingLabel(null);
-                              }}
-                              className="h-8 text-sm"
-                              autoFocus
-                            />
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-6 w-6 shrink-0"
-                              onClick={() => saveLabel(schedule.index)}
-                            >
-                              <Check className="h-3 w-3" />
-                            </Button>
-                          </div>
-                        ) : (
-                          <>
-                            {label}
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-6 w-6"
-                              onClick={() => startEditing(schedule.index)}
-                            >
-                              <Pencil className="h-3 w-3" />
-                            </Button>
-                          </>
-                        )}
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="space-y-4">
-                        <div className="flex justify-between mb-1">
-                          <span className="text-sm font-medium">
-                            Vesting Progress
-                          </span>
-                          <span className="text-sm font-medium">
-                            {Math.round(schedule.progress)}%
-                          </span>
-                        </div>
-                        <Progress
-                          value={Math.round(schedule.progress)}
-                          className="h-2"
-                        />
-
-                        <div className="flex justify-between items-center mt-4">
-                          <div>
-                            <p className="text-sm text-muted-foreground">
-                              Vested
-                            </p>
-                            <p className="font-medium">
-                              {unlockedStr} {symbol}
-                            </p>
-                          </div>
-                          <div className="text-center">
-                            <p className="text-sm text-muted-foreground">
-                              Total
-                            </p>
-                            <p className="font-medium">
-                              {lockedStr} {symbol}
-                            </p>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-sm text-muted-foreground">
-                              Remaining
-                            </p>
-                            <p className="font-medium">
-                              {remainingStr} {symbol}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                );
-              })}
-
-              {nextEvent && (
-                <Card className="shadow-card dark:shadow-card-dark">
-                  <CardHeader>
-                    <CardTitle>Next Vesting Event</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="flex items-center gap-3 mb-4">
-                      <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary">
-                        <Clock className="h-5 w-5" />
-                      </div>
-                      <div>
-                        <h3 className="font-medium">
-                          {getScheduleLabel(
-                            chainId,
-                            account.address,
-                            nextEvent.index
-                          )}
-                        </h3>
-                        <p className="text-sm text-muted-foreground">
-                          Fully vests on {formatDate(nextEvent.estimatedEndDate)}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex justify-between text-sm text-muted-foreground">
-                      <span>Current</span>
-                      <span>Target</span>
-                    </div>
-                    <div className="relative pt-2">
-                      <Progress
-                        value={Math.round(nextEvent.progress)}
-                        className="h-2"
-                      />
-                      <div
-                        className="absolute top-0 -translate-x-1/2 w-4 h-4 rounded-full bg-background border-2 border-primary"
-                        style={{
-                          left: `${Math.round(nextEvent.progress)}%`,
-                        }}
-                      />
-                    </div>
-                    <div className="flex justify-between text-sm mt-2">
-                      <span>
-                        {fromPlanck(nextEvent.unlocked.toString(), denom)}{" "}
-                        {symbol}
-                      </span>
-                      <span>
-                        {fromPlanck(nextEvent.locked.toString(), denom)}{" "}
-                        {symbol}
-                      </span>
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
+      {/* Row 2: Vesting Stream Card */}
+      <Card className="shadow-card dark:shadow-card-dark mb-6">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Zap className="h-5 w-5 text-primary" />
+            Vesting Stream
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="text-center p-4 bg-muted/30 rounded-lg">
+              <p className="text-sm text-muted-foreground mb-1">Daily Vesting Rate</p>
+              <p className="text-xl font-bold">
+                {perDayHuman} {symbol}
+              </p>
+              <p className="text-xs text-muted-foreground mt-1">
+                {perBlockHuman} {symbol}/block
+              </p>
             </div>
-          </TabsContent>
-          <TabsContent value="vesting">
-            <Card className="shadow-card dark:shadow-card-dark">
-              <CardContent className="p-6">
-                <h3 className="text-lg font-medium mb-4">Vesting Schedules</h3>
-                <p className="text-muted-foreground mb-4">
-                  View all your vesting schedules and details.
+            <div className="text-center p-4 bg-muted/30 rounded-lg">
+              <p className="text-sm text-muted-foreground mb-1">Time Remaining</p>
+              <p className="text-xl font-bold">
+                {blocksToTimeRemaining(blocksUntilEarliest)}
+              </p>
+              <p className="text-xs text-muted-foreground mt-1">
+                Until earliest schedule completes
+              </p>
+            </div>
+            <div className="text-center p-4 bg-muted/30 rounded-lg">
+              <p className="text-sm text-muted-foreground mb-1">Active Schedules</p>
+              <p className="text-xl font-bold">{scheduleCount}</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                Tokens unlock continuously every ~6s
+              </p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Row 3: Schedules Summary */}
+      <Card className="shadow-card dark:shadow-card-dark mb-6">
+        <CardHeader className="flex flex-row items-center justify-between">
+          <CardTitle>Schedules</CardTitle>
+          <Button variant="ghost" size="sm" asChild className="text-primary">
+            <Link href="/app/vesting">
+              View All
+              <ChevronRight className="h-4 w-4 ml-1" />
+            </Link>
+          </Button>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-2">
+            {vestingData.schedules.map((schedule) => {
+              const label = getScheduleLabel(
+                chainId,
+                account.address,
+                schedule.index
+              );
+              const color = getScheduleColor(schedule.index);
+              const perDayStr = fromPlanck(
+                perBlockToPerDay(schedule.perBlock).toString(),
+                denom
+              );
+
+              return (
+                <Link
+                  key={schedule.index}
+                  href={`/app/vesting/${schedule.index}`}
+                  className="flex items-center gap-3 p-3 rounded-lg hover:bg-muted/50 transition-colors group"
+                >
+                  <div
+                    className="w-3 h-3 rounded-full shrink-0"
+                    style={{ backgroundColor: color }}
+                  />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium">{label}</p>
+                  </div>
+                  <div className="w-24 shrink-0">
+                    <Progress
+                      value={Math.round(schedule.progress)}
+                      className="h-1.5"
+                    />
+                  </div>
+                  <span className="text-sm text-muted-foreground tabular-nums shrink-0 w-28 text-right">
+                    {perDayStr} {symbol}/day
+                  </span>
+                  <ChevronRight className="h-4 w-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                </Link>
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Row 4: Quick Actions */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+        <Button variant="outline" className="h-auto py-4 justify-start" asChild>
+          <Link href="/app/vesting">
+            <Layers className="h-5 w-5 mr-3 text-primary" />
+            <div className="text-left">
+              <p className="font-medium">View All Schedules</p>
+              <p className="text-xs text-muted-foreground">
+                Detailed schedule list
+              </p>
+            </div>
+          </Link>
+        </Button>
+        <Button variant="outline" className="h-auto py-4 justify-start" asChild>
+          <Link href="/app/vesting/create">
+            <Plus className="h-5 w-5 mr-3 text-primary" />
+            <div className="text-left">
+              <p className="font-medium">Create Vested Transfer</p>
+              <p className="text-xs text-muted-foreground">
+                Send tokens with vesting
+              </p>
+            </div>
+          </Link>
+        </Button>
+        {scheduleCount >= 2 && (
+          <Button variant="outline" className="h-auto py-4 justify-start" asChild>
+            <Link href="/app/vesting/merge">
+              <Merge className="h-5 w-5 mr-3 text-primary" />
+              <div className="text-left">
+                <p className="font-medium">Merge Schedules</p>
+                <p className="text-xs text-muted-foreground">
+                  Combine two schedules
                 </p>
-
-                <div className="space-y-4">
-                  {vestingData.schedules.map((schedule) => {
-                    const label = getScheduleLabel(
-                      chainId,
-                      account.address,
-                      schedule.index
-                    );
-                    const unlockedStr = fromPlanck(
-                      schedule.unlocked.toString(),
-                      denom
-                    );
-                    const lockedStr = fromPlanck(
-                      schedule.locked.toString(),
-                      denom
-                    );
-
-                    return (
-                      <Link
-                        key={schedule.index}
-                        href="/app/vesting"
-                        className="block border rounded-lg p-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer transition-colors"
-                      >
-                        <div className="flex justify-between items-center">
-                          <div>
-                            <h3 className="font-medium">{label}</h3>
-                            <p className="text-sm text-muted-foreground">
-                              Block #{schedule.startingBlock}
-                            </p>
-                          </div>
-                          <div className="text-right">
-                            <p className="font-medium">
-                              {unlockedStr}/{lockedStr} {symbol}
-                            </p>
-                            <p className="text-sm text-muted-foreground">
-                              {Math.round(schedule.progress)}% Vested
-                            </p>
-                          </div>
-                        </div>
-                      </Link>
-                    );
-                  })}
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
-        </Tabs>
+              </div>
+            </Link>
+          </Button>
+        )}
       </div>
 
       <VestingHistorySheet
@@ -711,6 +572,7 @@ export default function AppPage() {
         symbol={symbol}
         denomination={denominations?.[0]}
         price={price}
+        scheduleCount={scheduleCount}
       />
     </div>
   );

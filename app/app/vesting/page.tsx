@@ -1,13 +1,19 @@
 "use client";
 
-import { useState } from "react";
-import { Pencil, Check, AlertCircle, CheckCircle2, ExternalLink } from "lucide-react";
+import Link from "next/link";
+import {
+  AlertCircle,
+  CheckCircle2,
+  ExternalLink,
+  ChevronRight,
+  Plus,
+  Merge,
+} from "lucide-react";
 import { useAccount, useChain } from "@luno-kit/react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ConnectPrompt } from "@/components/app/connect-prompt";
 import { VestingPageSkeleton } from "@/components/app/vesting-skeleton";
@@ -15,13 +21,16 @@ import { VestingPageSkeleton } from "@/components/app/vesting-skeleton";
 import { useClient } from "@/context/client";
 import { useChainToken } from "@/hooks/use-chain-token";
 import { useVesting } from "@/hooks/use-vesting";
+import { useVestingConstants } from "@/hooks/use-vesting-constants";
 import { useVestingHistory } from "@/hooks/use-vesting-history";
 import { fromPlanck } from "@/lib/denominations";
 import { getChainInfo, getHistoryNetworks } from "@/lib/chain-utils";
+import { getScheduleLabel } from "@/lib/schedule-labels";
 import {
-  getScheduleLabel,
-  setScheduleLabel,
-} from "@/lib/schedule-labels";
+  perBlockToPerDay,
+  getScheduleColor,
+  BLOCK_TIME_MS,
+} from "@/lib/vesting-rates";
 
 function formatDate(date: Date): string {
   return date.toLocaleDateString("en-US", {
@@ -32,14 +41,12 @@ function formatDate(date: Date): string {
 }
 
 export default function VestingPage() {
-  const [editingLabel, setEditingLabel] = useState<number | null>(null);
-  const [editValue, setEditValue] = useState("");
-
   const { account } = useAccount();
   const { chain } = useChain();
   const { client, loading: clientLoading } = useClient();
   const { symbol, denominations } = useChainToken(client);
   const vestingData = useVesting(client, account?.address);
+  const { maxVestingSchedules } = useVestingConstants(client);
   const chainId = chain?.genesisHash ?? "";
   const chainInfo = getChainInfo(chainId);
   const chainName = chainInfo.displayName;
@@ -181,174 +188,109 @@ export default function VestingPage() {
   }
 
   const denom = denominations[0];
-  const BLOCK_TIME_MS = 6000;
-
-  const startEditing = (index: number) => {
-    setEditValue(getScheduleLabel(chainId, account.address, index));
-    setEditingLabel(index);
-  };
-
-  const saveLabel = (index: number) => {
-    if (editValue.trim()) {
-      setScheduleLabel(chainId, account.address, index, editValue.trim());
-    }
-    setEditingLabel(null);
-  };
+  const scheduleCount = vestingData.schedules.length;
 
   return (
     <div className="container py-8 md:py-12 mx-auto">
-      <h1 className="text-3xl md:text-4xl font-bold mb-8">
-        Vesting Schedules
-      </h1>
+      {/* Header row */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+        <div className="flex items-center gap-3">
+          <h1 className="text-3xl md:text-4xl font-bold">Vesting Schedules</h1>
+          <span className="text-sm text-muted-foreground bg-muted/50 px-2.5 py-1 rounded-full">
+            {scheduleCount} of {maxVestingSchedules} slots
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" asChild>
+            <Link href="/app/vesting/create">
+              <Plus className="h-4 w-4 mr-1" />
+              Create Transfer
+            </Link>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            asChild
+            disabled={scheduleCount < 2}
+          >
+            <Link
+              href={scheduleCount >= 2 ? "/app/vesting/merge" : "#"}
+              className={scheduleCount < 2 ? "pointer-events-none opacity-50" : ""}
+            >
+              <Merge className="h-4 w-4 mr-1" />
+              Merge
+            </Link>
+          </Button>
+        </div>
+      </div>
 
-      <div className="grid grid-cols-1 gap-6">
+      {/* Schedule cards */}
+      <div className="grid grid-cols-1 gap-4">
         {vestingData.schedules.map((schedule) => {
           const label = getScheduleLabel(
             chainId,
             account.address,
             schedule.index
           );
-          const unlockedStr = fromPlanck(
-            schedule.unlocked.toString(),
-            denom
-          );
-          const lockedStr = fromPlanck(schedule.locked.toString(), denom);
-          const remainingStr = fromPlanck(
-            schedule.remaining.toString(),
-            denom
-          );
-          const perBlockStr = fromPlanck(
-            schedule.perBlock.toString(),
+          const color = getScheduleColor(schedule.index);
+          const vestedStr = fromPlanck(schedule.unlocked.toString(), denom);
+          const totalStr = fromPlanck(schedule.locked.toString(), denom);
+          const perDayStr = fromPlanck(
+            perBlockToPerDay(schedule.perBlock).toString(),
             denom
           );
 
           const startDate = new Date(
             Date.now() -
-              (vestingData.currentBlock - schedule.startingBlock) *
-                BLOCK_TIME_MS
+              (vestingData.currentBlock - schedule.startingBlock) * BLOCK_TIME_MS
           );
 
           return (
-            <Card
+            <Link
               key={schedule.index}
-              className="shadow-card dark:shadow-card-dark"
+              href={`/app/vesting/${schedule.index}`}
+              className="block"
             >
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  {editingLabel === schedule.index ? (
-                    <div className="flex items-center gap-2 flex-1">
-                      <Input
-                        value={editValue}
-                        onChange={(e) => setEditValue(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") saveLabel(schedule.index);
-                          if (e.key === "Escape") setEditingLabel(null);
-                        }}
-                        className="h-8 text-sm"
-                        autoFocus
+              <Card className="shadow-card dark:shadow-card-dark hover:bg-muted/30 transition-colors cursor-pointer">
+                <CardContent className="p-5">
+                  <div className="flex items-center justify-between mb-3">
+                    <div className="flex items-center gap-3">
+                      <div
+                        className="w-3 h-3 rounded-full shrink-0"
+                        style={{ backgroundColor: color }}
                       />
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-6 w-6 shrink-0"
-                        onClick={() => saveLabel(schedule.index)}
-                      >
-                        <Check className="h-3 w-3" />
-                      </Button>
+                      <div>
+                        <h3 className="font-medium">{label}</h3>
+                        <p className="text-sm text-muted-foreground">
+                          {perDayStr} {symbol}/day
+                        </p>
+                      </div>
                     </div>
-                  ) : (
-                    <>
-                      {label}
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-6 w-6"
-                        onClick={() => startEditing(schedule.index)}
-                      >
-                        <Pencil className="h-3 w-3" />
-                      </Button>
-                    </>
-                  )}
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  <div className="flex justify-between mb-1">
-                    <span className="text-sm font-medium">
-                      Vesting Progress
-                    </span>
-                    <span className="text-sm font-medium">
-                      {Math.round(schedule.progress)}%
-                    </span>
+                    <div className="flex items-center gap-3">
+                      <div className="text-right">
+                        <p className="font-medium">
+                          {vestedStr}/{totalStr} {symbol}
+                        </p>
+                        <p className="text-sm text-muted-foreground">
+                          {Math.round(schedule.progress)}% Vested
+                        </p>
+                      </div>
+                      <ChevronRight className="h-5 w-5 text-muted-foreground" />
+                    </div>
                   </div>
+
                   <Progress
                     value={Math.round(schedule.progress)}
-                    className="h-2"
+                    className="h-2 mb-2"
                   />
 
-                  <div className="grid grid-cols-3 gap-4 mt-4">
-                    <div>
-                      <p className="text-sm text-muted-foreground">Vested</p>
-                      <p className="font-medium">
-                        {unlockedStr} {symbol}
-                      </p>
-                    </div>
-                    <div className="text-center">
-                      <p className="text-sm text-muted-foreground">Total</p>
-                      <p className="font-medium">
-                        {lockedStr} {symbol}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-sm text-muted-foreground">
-                        Remaining
-                      </p>
-                      <p className="font-medium">
-                        {remainingStr} {symbol}
-                      </p>
-                    </div>
+                  <div className="flex justify-between text-xs text-muted-foreground">
+                    <span>{formatDate(startDate)}</span>
+                    <span>{formatDate(schedule.estimatedEndDate)}</span>
                   </div>
-
-                  <div className="grid grid-cols-2 gap-4 pt-4 border-t">
-                    <div>
-                      <p className="text-sm text-muted-foreground">
-                        Per Block Rate
-                      </p>
-                      <p className="font-medium text-sm">
-                        {perBlockStr} {symbol}/block
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-sm text-muted-foreground">
-                        Start Block
-                      </p>
-                      <p className="font-medium text-sm">
-                        #{schedule.startingBlock}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <p className="text-sm text-muted-foreground">
-                        ~Start Date
-                      </p>
-                      <p className="font-medium text-sm">
-                        {formatDate(startDate)}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-sm text-muted-foreground">
-                        ~End Date
-                      </p>
-                      <p className="font-medium text-sm">
-                        {formatDate(schedule.estimatedEndDate)}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
+            </Link>
           );
         })}
       </div>

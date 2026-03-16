@@ -21,6 +21,7 @@ interface VestingHistorySheetProps {
   symbol: string;
   denomination: Denomination | undefined;
   price: number | null;
+  scheduleCount?: number;
 }
 
 export function VestingHistorySheet({
@@ -32,6 +33,7 @@ export function VestingHistorySheet({
   symbol,
   denomination,
   price,
+  scheduleCount,
 }: VestingHistorySheetProps) {
   // Sum up total claimed across all vest() calls
   const totalClaimedPlanck = history.reduce((sum, item) => {
@@ -80,6 +82,11 @@ export function VestingHistorySheet({
                   maximumFractionDigits: 2,
                 })}
               </div>
+            )}
+            {scheduleCount && scheduleCount > 1 && (
+              <p className="text-xs text-muted-foreground mt-2">
+                Each claim covers all {scheduleCount} vesting schedules at once.
+              </p>
             )}
           </div>
         )}
