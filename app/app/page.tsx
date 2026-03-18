@@ -347,14 +347,14 @@ export default function AppPage() {
                   {claimableHuman} {symbol}
                 </span>
               </div>
-              {price && (
+              {price != null ? (
                 <div className="flex items-center gap-2">
                   <TrendingUp className="h-4 w-4 text-muted-foreground" />
                   <span className="text-sm text-muted-foreground">
                     {symbol} Price: ${price.toFixed(2)}
                   </span>
                 </div>
-              )}
+              ) : null}
             </div>
 
             <p className="text-xs text-muted-foreground mb-6">

@@ -83,11 +83,11 @@ export function VestingHistorySheet({
                 })}
               </div>
             )}
-            {scheduleCount && scheduleCount > 1 && (
+            {scheduleCount != null && scheduleCount > 1 ? (
               <p className="text-xs text-muted-foreground mt-2">
                 Each claim covers all {scheduleCount} vesting schedules at once.
               </p>
-            )}
+            ) : null}
           </div>
         )}
 
