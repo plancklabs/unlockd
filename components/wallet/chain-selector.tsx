@@ -57,6 +57,11 @@ export function ChainSelector() {
                     />
                   )}
                   <span>{chain.name}</span>
+                  {chain.testnet && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400 font-medium">
+                      testnet
+                    </span>
+                  )}
                 </span>
                 {isActive && <Check className="h-4 w-4 text-primary" />}
               </span>

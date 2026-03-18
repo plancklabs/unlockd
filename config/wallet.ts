@@ -4,6 +4,10 @@ import {
   polkadotAssetHub,
   kusama,
   kusamaAssetHub,
+  westend,
+  westendAssetHub,
+  paseo,
+  paseoAssetHub,
 } from "@luno-kit/react/chains";
 import {
   polkadotjsConnector,
@@ -12,23 +16,36 @@ import {
 } from "@luno-kit/react/connectors";
 
 // Post Nov 2024 migration: balances, vesting, staking all moved to Asset Hub.
-// We use Asset Hub chains under the hood but brand them as "Polkadot" / "Kusama"
-// so the UX is transparent — users just see the parent chain name.
-const polkadotChain = {
+// pallet-revive (EVM/PVM smart contracts) also lives on Asset Hub.
+// All chains connect to Asset Hub where both vesting pallet + pallet-revive live.
+// We use parent chain icons since Asset Hub doesn't have its own branding.
+const polkadotHub = {
   ...polkadotAssetHub,
-  name: "Polkadot",
+  name: "Polkadot Asset Hub",
   chainIconUrl: polkadot.chainIconUrl,
 };
 
-const kusamaChain = {
+const kusamaHub = {
   ...kusamaAssetHub,
-  name: "Kusama",
+  name: "Kusama Asset Hub",
   chainIconUrl: kusama.chainIconUrl,
+};
+
+const westendHub = {
+  ...westendAssetHub,
+  name: "Westend Asset Hub",
+  chainIconUrl: westend.chainIconUrl,
+};
+
+const paseoHub = {
+  ...paseoAssetHub,
+  name: "Paseo Asset Hub",
+  chainIconUrl: paseo.chainIconUrl,
 };
 
 export const walletConfig = createConfig({
   appName: "Unlockd",
-  chains: [polkadotChain, kusamaChain],
+  chains: [polkadotHub, kusamaHub, westendHub, paseoHub],
   connectors: [
     polkadotjsConnector(),
     talismanConnector(),
