@@ -1,29 +1,53 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Menu, KeyRound, Wallet, Sun, Moon } from "lucide-react";
 import { useTheme } from "next-themes";
+import { useConnectModal } from "@luno-kit/ui";
+import { useAccount } from "@luno-kit/react";
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+
+const navItems = [
+  { name: "Features", href: "/#features" },
+  { name: "How it Works", href: "/#how-it-works" },
+  { name: "FAQ", href: "/#faq" },
+];
 
 export function LandingHeader() {
   const [isOpen, setIsOpen] = useState(false);
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
+  const { open: openConnectModal } = useConnectModal();
+  const { account } = useAccount();
+  const router = useRouter();
+  const pendingRedirect = useRef(false);
 
-  // After mounting, we can safely show the theme toggle
-  // This prevents hydration mismatch
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  const navItems = [
-    { name: "Features", href: "/#features" },
-    { name: "How it Works", href: "/#how-it-works" },
-    { name: "FAQ", href: "/#faq" },
-  ];
+  // Redirect to /app after successful wallet connection.
+  // This must be an effect because openConnectModal is fire-and-forget
+  // (no promise/callback), so we watch the account state change.
+  useEffect(() => {
+    if (account && pendingRedirect.current) {
+      pendingRedirect.current = false;
+      router.push("/app");
+    }
+  }, [account, router]);
+
+  const handleConnect = () => {
+    if (account) {
+      router.push("/app");
+    } else {
+      pendingRedirect.current = true;
+      openConnectModal?.();
+    }
+  };
 
   return (
     <header className="fixed top-0 left-0 right-0 z-50 py-8">
@@ -57,14 +81,14 @@ export function LandingHeader() {
                 <Button
                   variant="outline"
                   className="relative w-full bg-black hover:bg-black text-white hover:text-white border-0 flex items-center gap-0 p-0 overflow-hidden rounded-full"
-                  asChild
+                  onClick={handleConnect}
                 >
-                  <Link href="/app">
-                    <div className="flex items-center justify-center px-3 py-2 border-r border-white/20">
-                      <Wallet className="h-4 w-4" />
-                    </div>
-                    <span className="px-3 py-2">Connect Wallet</span>
-                  </Link>
+                  <div className="flex items-center justify-center px-3 py-2 border-r border-white/20">
+                    <Wallet className="h-4 w-4" />
+                  </div>
+                  <span className="px-3 py-2">
+                    {account ? "Launch App" : "Connect Wallet"}
+                  </span>
                 </Button>
               </div>
 
@@ -102,10 +126,14 @@ export function LandingHeader() {
                           {item.name}
                         </Link>
                       ))}
-                      <Button asChild className="mt-2">
-                        <Link href="/app" onClick={() => setIsOpen(false)}>
-                          Connect Wallet
-                        </Link>
+                      <Button
+                        className="mt-2"
+                        onClick={() => {
+                          setIsOpen(false);
+                          handleConnect();
+                        }}
+                      >
+                        {account ? "Launch App" : "Connect Wallet"}
                       </Button>
                     </div>
                   </SheetContent>
