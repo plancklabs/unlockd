@@ -92,6 +92,7 @@ export interface ContractQuery<
    * @param {bigint} cliffDuration
    * @param {bigint} vestingDuration
    * @param {boolean} revocable
+   * @param {bigint} startTime
    * @param {string} label
    * @param {ContractCallOptions} options
    **/
@@ -101,6 +102,7 @@ export interface ContractQuery<
       cliffDuration: bigint,
       vestingDuration: bigint,
       revocable: boolean,
+      startTime: bigint,
       label: string,
       options?: ContractCallOptions,
     ) => Promise<GenericContractCallResult<bigint, ContractCallResult>>,
@@ -191,6 +193,18 @@ export interface ContractQuery<
   hasRole: GenericContractQueryCall<
     (
       role: FixedBytes<32>,
+      account: H160,
+      options?: ContractCallOptions,
+    ) => Promise<GenericContractCallResult<boolean, ContractCallResult>>,
+    Type
+  >;
+
+  /**
+   * @param {H160} account
+   * @param {ContractCallOptions} options
+   **/
+  isAdmin: GenericContractQueryCall<
+    (
       account: H160,
       options?: ContractCallOptions,
     ) => Promise<GenericContractCallResult<boolean, ContractCallResult>>,

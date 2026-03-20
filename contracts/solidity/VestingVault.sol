@@ -83,7 +83,8 @@ contract VestingVault is AccessControl, ReentrancyGuard, Pausable {
     error CliffExceedsDuration();
     error ScheduleNotFound();
     error NotBeneficiary();
-    error NotScheduleAdmin();
+    error NotAdmin();
+    error InvalidStartTime();
     error NothingToClaim();
     error NotRevocable();
     error AlreadyRevoked();
@@ -104,6 +105,7 @@ contract VestingVault is AccessControl, ReentrancyGuard, Pausable {
     /// @param cliffDuration Seconds before any tokens vest (0 for no cliff)
     /// @param vestingDuration Total vesting duration in seconds (must be > cliffDuration)
     /// @param revocable Whether the admin can revoke unvested tokens
+    /// @param startTime When vesting begins (0 = now)
     /// @param label Human-readable label for this schedule
     /// @return scheduleId The ID of the created schedule
     function createSchedule(
@@ -111,6 +113,7 @@ contract VestingVault is AccessControl, ReentrancyGuard, Pausable {
         uint256 cliffDuration,
         uint256 vestingDuration,
         bool revocable,
+        uint256 startTime,
         string calldata label
     ) external payable onlyRole(ADMIN_ROLE) whenNotPaused returns (uint256 scheduleId) {
         if (beneficiary == address(0)) revert ZeroAddress();
@@ -118,13 +121,16 @@ contract VestingVault is AccessControl, ReentrancyGuard, Pausable {
         if (vestingDuration == 0) revert ZeroDuration();
         if (cliffDuration >= vestingDuration) revert CliffExceedsDuration();
 
+        uint256 effectiveStart = startTime == 0 ? block.timestamp : startTime;
+        if (effectiveStart < block.timestamp) revert InvalidStartTime();
+
         scheduleId = _nextScheduleId++;
 
         _schedules[scheduleId] = VestingSchedule({
             beneficiary: beneficiary,
             totalAmount: msg.value,
             released: 0,
-            startTime: block.timestamp,
+            startTime: effectiveStart,
             cliffDuration: cliffDuration,
             vestingDuration: vestingDuration,
             revocable: revocable,
@@ -141,7 +147,7 @@ contract VestingVault is AccessControl, ReentrancyGuard, Pausable {
             msg.sender,
             beneficiary,
             msg.value,
-            block.timestamp,
+            effectiveStart,
             cliffDuration,
             vestingDuration,
             revocable,
@@ -149,11 +155,10 @@ contract VestingVault is AccessControl, ReentrancyGuard, Pausable {
         );
     }
 
-    /// @notice Revoke a revocable schedule, returning unvested tokens to the admin
+    /// @notice Revoke a revocable schedule, returning unvested tokens to the caller
     /// @param scheduleId The schedule to revoke
-    function revoke(uint256 scheduleId) external nonReentrant whenNotPaused {
+    function revoke(uint256 scheduleId) external onlyRole(ADMIN_ROLE) nonReentrant whenNotPaused {
         VestingSchedule storage schedule = _getSchedule(scheduleId);
-        if (_scheduleAdmin[scheduleId] != msg.sender) revert NotScheduleAdmin();
         if (!schedule.revocable) revert NotRevocable();
         if (schedule.revoked) revert AlreadyRevoked();
 
@@ -170,9 +175,10 @@ contract VestingVault is AccessControl, ReentrancyGuard, Pausable {
             if (!sent) revert TransferFailed();
         }
 
-        // Return unvested tokens to admin
+        // Return unvested tokens to the original schedule creator
         if (unvested > 0) {
-            (bool sent, ) = payable(msg.sender).call{value: unvested}("");
+            address creator = _scheduleAdmin[scheduleId];
+            (bool sent, ) = payable(creator).call{value: unvested}("");
             if (!sent) revert TransferFailed();
         }
 
@@ -182,9 +188,8 @@ contract VestingVault is AccessControl, ReentrancyGuard, Pausable {
     /// @notice Accelerate vesting by reducing the remaining duration
     /// @param scheduleId The schedule to accelerate
     /// @param newVestingDuration New total vesting duration (must be less than current, greater than cliff)
-    function accelerate(uint256 scheduleId, uint256 newVestingDuration) external whenNotPaused {
+    function accelerate(uint256 scheduleId, uint256 newVestingDuration) external onlyRole(ADMIN_ROLE) whenNotPaused {
         VestingSchedule storage schedule = _getSchedule(scheduleId);
-        if (_scheduleAdmin[scheduleId] != msg.sender) revert NotScheduleAdmin();
         if (schedule.revoked) revert AlreadyRevoked();
         if (newVestingDuration >= schedule.vestingDuration) revert InvalidDuration();
         if (newVestingDuration <= schedule.cliffDuration) revert CliffExceedsDuration();
@@ -202,7 +207,7 @@ contract VestingVault is AccessControl, ReentrancyGuard, Pausable {
         VestingSchedule storage schedule = _getSchedule(scheduleId);
         if (
             schedule.beneficiary != msg.sender &&
-            _scheduleAdmin[scheduleId] != msg.sender
+            !hasRole(ADMIN_ROLE, msg.sender)
         ) revert NotBeneficiary();
 
         schedule.label = newLabel;
@@ -281,6 +286,11 @@ contract VestingVault is AccessControl, ReentrancyGuard, Pausable {
     /// @notice Total number of schedules created
     function scheduleCount() external view returns (uint256) {
         return _nextScheduleId;
+    }
+
+    /// @notice Check if caller has admin role (for UI to show admin controls)
+    function isAdmin(address account) external view returns (bool) {
+        return hasRole(ADMIN_ROLE, account);
     }
 
     /// @notice Calculate the total vested amount for a schedule

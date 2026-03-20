@@ -58,6 +58,7 @@ export interface ContractTx<
    * @param {bigint} cliffDuration
    * @param {bigint} vestingDuration
    * @param {boolean} revocable
+   * @param {bigint} startTime
    * @param {string} label
    * @param {ContractTxOptions} options
    **/
@@ -67,6 +68,7 @@ export interface ContractTx<
       cliffDuration: bigint,
       vestingDuration: bigint,
       revocable: boolean,
+      startTime: bigint,
       label: string,
       options?: ContractTxOptions,
     ) => ContractSubmittableExtrinsic,
