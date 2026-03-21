@@ -51,7 +51,7 @@ export function useVaultSchedules(
       return;
     }
 
-    const vault = getVaultContract(client, chainGenesisHash);
+    const vault = getVaultContract(client, chainGenesisHash, address);
     if (!vault) {
       setSchedules([]);
       setLoading(false);

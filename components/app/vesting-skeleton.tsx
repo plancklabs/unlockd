@@ -101,6 +101,48 @@ export function ScheduleDetailSkeleton() {
   );
 }
 
+export function VaultDetailSkeleton() {
+  return (
+    <div className="space-y-6">
+      <SkeletonBar className="h-5 w-32" />
+      <div className="flex items-center gap-2 mb-6">
+        <SkeletonBar className="h-8 w-48" />
+        <SkeletonBar className="h-6 w-14 rounded-full" />
+      </div>
+      <Card className="shadow-card dark:shadow-card-dark">
+        <CardContent className="p-6">
+          <div className="flex flex-col items-center mb-6">
+            <div className="animate-pulse rounded-full bg-muted/60 w-[200px] h-[200px]" />
+            <SkeletonBar className="h-6 w-40 mt-4" />
+          </div>
+          <div className="grid grid-cols-3 gap-4 mb-6">
+            <SkeletonBar className="h-16 w-full rounded-lg" />
+            <SkeletonBar className="h-16 w-full rounded-lg" />
+            <SkeletonBar className="h-16 w-full rounded-lg" />
+          </div>
+          <div className="grid grid-cols-2 gap-4 mb-6">
+            <SkeletonBar className="h-16 w-full rounded-lg" />
+            <SkeletonBar className="h-16 w-full rounded-lg" />
+          </div>
+          {/* Cliff info row */}
+          <div className="grid grid-cols-2 gap-4 mb-6">
+            <SkeletonBar className="h-16 w-full rounded-lg" />
+            <SkeletonBar className="h-16 w-full rounded-lg" />
+          </div>
+          <div className="grid grid-cols-2 gap-4 mb-6">
+            <SkeletonBar className="h-16 w-full rounded-lg" />
+            <SkeletonBar className="h-16 w-full rounded-lg" />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <SkeletonBar className="h-16 w-full rounded-lg" />
+            <SkeletonBar className="h-16 w-full rounded-lg" />
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 export function FormPageSkeleton() {
   return (
     <div className="space-y-6">
