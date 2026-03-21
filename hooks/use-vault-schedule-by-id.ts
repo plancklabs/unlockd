@@ -15,7 +15,8 @@ export interface VaultScheduleByIdData {
 export function useVaultScheduleById(
   client: DedotClient | null,
   scheduleId: bigint | null,
-  chainGenesisHash: string
+  chainGenesisHash: string,
+  callerAddress?: string
 ): VaultScheduleByIdData {
   const [schedule, setSchedule] = useState<VaultSchedule | null>(null);
   const [loading, setLoading] = useState(true);
@@ -34,7 +35,7 @@ export function useVaultScheduleById(
       return;
     }
 
-    const vault = getVaultContract(client, chainGenesisHash);
+    const vault = getVaultContract(client, chainGenesisHash, callerAddress);
     if (!vault) {
       setSchedule(null);
       setLoading(false);
@@ -108,7 +109,7 @@ export function useVaultScheduleById(
     return () => {
       cancelled = true;
     };
-  }, [client, scheduleId, chainGenesisHash, fetchCount]);
+  }, [client, scheduleId, chainGenesisHash, callerAddress, fetchCount]);
 
   return { schedule, loading, error, refetch };
 }

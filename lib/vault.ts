@@ -13,14 +13,16 @@ const VAULT_ADDRESSES: Record<string, string> = {
 
 export function getVaultContract(
   client: DedotClient,
-  chainGenesisHash: string
+  chainGenesisHash: string,
+  callerAddress?: string
 ): Contract<VestingVaultContractApi> | null {
   const address = VAULT_ADDRESSES[chainGenesisHash];
   if (!address) return null;
   return new Contract<VestingVaultContractApi>(
     client,
     vaultMetadata,
-    address as `0x${string}`
+    address as `0x${string}`,
+    callerAddress ? { defaultCaller: callerAddress } : undefined
   );
 }
 

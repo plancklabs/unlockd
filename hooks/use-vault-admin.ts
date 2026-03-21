@@ -32,7 +32,7 @@ export function useVaultAdmin(
       return;
     }
 
-    const vault = getVaultContract(client, chainGenesisHash);
+    const vault = getVaultContract(client, chainGenesisHash, address);
     if (!vault) {
       setAdminSchedules([]);
       setLoading(false);

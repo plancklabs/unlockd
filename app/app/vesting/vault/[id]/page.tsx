@@ -47,7 +47,8 @@ export default function VaultDetailPage() {
   const { schedule, loading, error, refetch } = useVaultScheduleById(
     client,
     scheduleId,
-    chainId
+    chainId,
+    account?.address
   );
   const { claim, isPending: claimPending } = useVaultClaim(client, chainId);
 
